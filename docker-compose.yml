@@ -1,0 +1,45 @@
+# Story Writer: app + Postgres. Put your reverse proxy (HTTPS) in front of port 3000.
+# 1. cp .env.example .env and fill in the secrets
+# 2. docker compose up -d
+# 3. docker compose logs app   -> copy the setup token, open the app, create the admin account
+
+services:
+  app:
+    build: .
+    image: ghcr.io/spiderkitty72/story-writer:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://storywriter:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/storywriter
+    ports:
+      # Bound to localhost so only your reverse proxy on this host can reach it.
+      # Change to "3000:3000" if the proxy runs on another machine.
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: storywriter
+      POSTGRES_USER: storywriter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U storywriter -d storywriter"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # No ports: the database is only reachable inside the Compose network.
+
+volumes:
+  db-data:

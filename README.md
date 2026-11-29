@@ -1,0 +1,87 @@
+# Story Writer
+
+A self-hosted, multi-user web app for planning, writing and exporting books. It runs in Docker behind your own reverse proxy and handles its own accounts and security. It works on phones and installs as an app (PWA).
+
+**Status:** foundation release. Accounts, security, admin tools, themes and the installable app shell are done. Books and the editor come next, then planning tools, then AI. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
+
+## What's in this release
+
+- **Admin-created accounts.** There is no public sign-up. The first account is made at setup and becomes the admin; the admin creates everyone else with a temporary password that must be changed at first sign-in.
+- **Security for the open internet.** Argon2id password hashing, server-side sessions in secure HttpOnly cookies, CSRF protection, per-IP rate limits and per-account lockout on sign-in, strict security headers (CSP, HSTS, frame blocking), and an audit log.
+- **Two-factor sign-in.** TOTP authenticator apps plus one-time recovery codes. Admins can require it for everyone.
+- **Admin page.** Create users, reset passwords, remove 2FA, disable, unlock or delete accounts, sign users out everywhere, and see recent activity.
+- **Light and dark themes** that follow your device by default, with a per-user override.
+- **Mobile and PWA.** Responsive layout with bottom navigation on phones, installable to the home screen.
+
+## Running it
+
+You need Docker with the Compose plugin and a reverse proxy that terminates HTTPS (Caddy, Nginx, Traefik, Nginx Proxy Manager, etc.).
+
+```bash
+git clone https://github.com/spiderkitty72/Story-Writer.git story-writer
+cd story-writer
+cp .env.example .env
+# Edit .env: set POSTGRES_PASSWORD and APP_SECRET (openssl rand -base64 48), PUBLIC_URL, TRUST_PROXY
+docker compose up -d --build
+docker compose logs app   # copy the setup token printed here
+```
+
+Then open your `PUBLIC_URL`, paste the setup token, and create the admin account. The token only works while no accounts exist.
+
+### Reverse proxy
+
+Point your proxy at `http://127.0.0.1:3000` (or `APP_PORT`). The Compose file binds the app to localhost only, so it is not reachable except through the proxy. If your proxy runs on a different machine, change the port mapping to `"3000:3000"` and firewall it.
+
+Set `TRUST_PROXY=1` (one proxy hop) so rate limiting and the audit log see real client IPs. Example Caddyfile:
+
+```
+write.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+### Important settings
+
+| Variable | What it does |
+| --- | --- |
+| `APP_SECRET` | Encrypts 2FA secrets (and AI keys later). 32+ random characters. **Back it up and never change it.** |
+| `POSTGRES_PASSWORD` | Password for the bundled database. |
+| `PUBLIC_URL` | The HTTPS address users visit. Used for origin checks and to decide on secure cookies. |
+| `TRUST_PROXY` | `1` for one reverse proxy, `false` for none, or a comma list of proxy IPs. |
+| `SETUP_TOKEN` | Optional fixed first-run token instead of the random one in the logs. |
+
+### Upgrading and backups
+
+`git pull && docker compose up -d --build`. Database migrations run automatically on start.
+
+Your data lives in the `db-data` Docker volume. Back it up with:
+
+```bash
+docker compose exec db pg_dump -U storywriter storywriter > story-writer-$(date +%F).sql
+```
+
+Full-book zip backups from inside the app arrive with the editor.
+
+### Locked out?
+
+If the only admin loses their 2FA device and recovery codes, reset it from the database:
+
+```bash
+docker compose exec db psql -U storywriter -c "update users set totp_enabled=false, totp_secret_enc=null where username='YOUR_NAME';"
+```
+
+## Development
+
+Requires Node 22+ and a local Postgres.
+
+```bash
+npm install
+createdb storywriter && createdb storywriter_test
+cd server && DATABASE_URL=postgres://localhost/storywriter APP_SECRET=dev-secret-at-least-32-characters-long COOKIE_SECURE=false npm run dev
+cd web && npm run dev     # http://localhost:5173, proxies /api to :3000
+npm test                  # server tests (uses TEST_DATABASE_URL or storywriter_test)
+```
+
+After changing `server/src/db/schema.ts`, run `npm run db:generate` to create a migration.
+
+Layout: `server/` is the Fastify API (TypeScript, Drizzle ORM, Postgres). `web/` is the React app (Vite, Tailwind, vite-plugin-pwa). In production the server serves the built web app on one port.
