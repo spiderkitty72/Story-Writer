@@ -7,6 +7,7 @@ import { RecoveryCodes, TwoFactorSetup } from '../components/TwoFactorSetup';
 import { Alert, Badge, Button, Card, Field, Modal, Segmented } from '../components/ui';
 import { applyTheme } from '../theme';
 import { ChangePasswordForm } from './Pending';
+import { AiSettingsCards } from './AiSettings';
 
 export function SettingsPage() {
   return (
@@ -15,6 +16,7 @@ export function SettingsPage() {
       <div className="flex flex-col gap-6">
         <ProfileCard />
         <AppearanceCard />
+        <AiSettingsCards />
         <PasswordCard />
         <TwoFactorCard />
         <SessionsCard />

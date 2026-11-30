@@ -22,6 +22,8 @@ export const users = pgTable(
     failedLogins: integer('failed_logins').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     theme: text('theme', { enum: ['system', 'light', 'dark'] }).notNull().default('system'),
+    /** Which provider and model to use for each kind of AI task: { write: {providerId, model}, crawl: {...} }. */
+    aiPrefs: jsonb('ai_prefs').notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
@@ -375,6 +377,121 @@ export const assets = pgTable(
   (t) => [index('assets_book_idx').on(t.bookId)],
 );
 
+// ---------------------------------------------------------------- AI
+
+/** A user's own AI provider. Keys are encrypted and never sent back to the browser. */
+export const aiProviders = pgTable(
+  'ai_providers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['ollama', 'openai', 'openai_compat', 'gemini', 'anthropic'] }).notNull(),
+    baseUrl: text('base_url'),
+    apiKeyEnc: text('api_key_enc'),
+    defaultModel: text('default_model').notNull().default(''),
+    /** How much text the model can take in, in tokens. Context is trimmed to fit. */
+    contextTokens: integer('context_tokens').notNull().default(32000),
+    maxOutputTokens: integer('max_output_tokens').notNull().default(8000),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ai_providers_user_idx').on(t.userId)],
+);
+
+/** A user's own prompt templates. Built-in ones live in code. */
+export const aiPrompts = pgTable(
+  'ai_prompts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    scope: text('scope', { enum: ['selection', 'scene', 'chapter', 'book', 'entity'] }).notNull(),
+    system: text('system').notNull().default(''),
+    template: text('template').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ai_prompts_user_idx').on(t.userId)],
+);
+
+/**
+ * The knowledge tree: one node for the book, one per chapter, one per scene.
+ * sourceHash is the hash of what the node was built from, so a changed scene shows as stale.
+ */
+export const knowledgeNodes = pgTable(
+  'knowledge_nodes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['book', 'chapter', 'scene'] }).notNull(),
+    /** The chapter or scene id; the book id for the book node. */
+    refId: uuid('ref_id').notNull(),
+    summary: text('summary').notNull().default(''),
+    /** Facts pulled from a scene: { characters, places, items, events, relationships }. */
+    facts: jsonb('facts').notNull().default({}),
+    sourceHash: text('source_hash').notNull().default(''),
+    /** True when a person edited the summary, so a refresh asks before replacing it. */
+    edited: boolean('edited').notNull().default(false),
+    model: text('model').notNull().default(''),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('knowledge_ref_idx').on(t.bookId, t.kind, t.refId)],
+);
+
+/** Long-running AI work (a whole-book crawl). */
+export const aiJobs = pgTable(
+  'ai_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    status: text('status', { enum: ['queued', 'running', 'done', 'failed', 'cancelled'] }).notNull().default('queued'),
+    params: jsonb('params').notNull().default({}),
+    progress: jsonb('progress').$type<{ done: number; total: number; step?: string }>().notNull().default({ done: 0, total: 0 }),
+    result: jsonb('result'),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ai_jobs_book_idx').on(t.bookId, t.createdAt), index('ai_jobs_status_idx').on(t.status)],
+);
+
+/** Codex changes the knowledge crawl proposes. Nothing changes until someone accepts one. */
+export const aiSuggestions = pgTable(
+  'ai_suggestions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    /** 'create' a new entry, or 'update' an existing one. */
+    action: text('action', { enum: ['create', 'update'] }).notNull(),
+    entityId: uuid('entity_id').references(() => entities.id, { onDelete: 'cascade' }),
+    typeKey: text('type_key').notNull().default('character'),
+    name: text('name').notNull(),
+    /** Normalized name, to merge repeat sightings into one suggestion. */
+    nameKey: text('name_key').notNull(),
+    /** One line per scene the facts came from. */
+    details: jsonb('details').$type<{ sceneId: string; text: string }[]>().notNull().default([]),
+    status: text('status', { enum: ['pending', 'accepted', 'dismissed'] }).notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ai_suggestions_book_idx').on(t.bookId, t.status), uniqueIndex('ai_suggestions_name_idx').on(t.bookId, t.nameKey)],
+);
+
 export type Book = typeof books.$inferSelect;
 export type Chapter = typeof chapters.$inferSelect;
 export type Scene = typeof scenes.$inferSelect;
@@ -382,3 +499,5 @@ export type EntityType = typeof entityTypes.$inferSelect;
 export type Entity = typeof entities.$inferSelect;
 export type Plan = typeof plans.$inferSelect;
 export type Beat = typeof beats.$inferSelect;
+export type AiProvider = typeof aiProviders.$inferSelect;
+export type KnowledgeNode = typeof knowledgeNodes.$inferSelect;

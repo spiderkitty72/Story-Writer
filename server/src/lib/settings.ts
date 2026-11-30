@@ -5,9 +5,11 @@ import { settings } from '../db/schema.js';
 export type AppSettings = {
   /** When true, every user must set up 2FA before they can use the app. */
   require2fa: boolean;
+  /** Hosts (with optional :port, or *.domain) that AI providers may be reached at, besides the built-in cloud ones. */
+  aiAllowedHosts: string[];
 };
 
-const DEFAULTS: AppSettings = { require2fa: false };
+const DEFAULTS: AppSettings = { require2fa: false, aiAllowedHosts: [] };
 
 export async function getSettings(db: Db): Promise<AppSettings> {
   const rows = await db.select().from(settings).where(eq(settings.key, 'app'));

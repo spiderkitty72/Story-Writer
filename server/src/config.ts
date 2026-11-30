@@ -26,6 +26,14 @@ const schema = z.object({
   WEB_DIST: z.string().optional(),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
+  /**
+   * Extra hosts AI providers may be reached at, comma separated: "192.168.5.10:11434, ollama, *.example.com".
+   * The big cloud providers are always allowed. Admins can add more in the app.
+   */
+  AI_ALLOWED_HOSTS: z.string().default(''),
+  /** Smallest gap between two AI calls from one user, in milliseconds (0 = no limit beyond the request rate limit). */
+  AI_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(0),
+  AI_RUNS_PER_MINUTE: z.coerce.number().int().positive().default(30),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -47,6 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     ...c,
     trustProxy: parseTrustProxy(c.TRUST_PROXY),
     cookieSecure,
+    aiAllowedHosts: c.AI_ALLOWED_HOSTS.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
     publicOrigin: c.PUBLIC_URL ? new URL(c.PUBLIC_URL).origin : undefined,
     sessionIdleMs: c.SESSION_IDLE_DAYS * 86_400_000,
     sessionMaxMs: c.SESSION_MAX_DAYS * 86_400_000,

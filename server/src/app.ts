@@ -21,6 +21,8 @@ import { searchRoutes } from './routes/search.js';
 import { exportRoutes } from './routes/export.js';
 import { codexRoutes } from './routes/codex.js';
 import { planRoutes } from './routes/plans.js';
+import { aiRoutes } from './routes/ai.js';
+import { JobRunner } from './lib/ai/jobs.js';
 
 export type AppContext = {
   config: Config;
@@ -28,6 +30,8 @@ export type AppContext = {
   secrets: SecretBox;
   /** Mutable runtime state. setupToken is set only while no users exist. */
   state: { setupToken: string | null };
+  /** Background AI jobs (knowledge crawls). */
+  jobs?: JobRunner;
 };
 
 export async function buildApp(config: Config, db: Db, state: AppContext['state']): Promise<FastifyInstance> {
@@ -107,6 +111,10 @@ export async function buildApp(config: Config, db: Db, state: AppContext['state'
   await exportRoutes(app, ctx);
   await codexRoutes(app, ctx);
   await planRoutes(app, ctx);
+  await aiRoutes(app, ctx);
+  ctx.jobs = new JobRunner(ctx);
+  app.addHook('onReady', async () => ctx.jobs!.start());
+  app.addHook('onClose', async () => ctx.jobs!.stop());
 
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'Not found.', code: 'not_found' }));
 

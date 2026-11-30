@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowDown, ArrowUp, BookOpen, Camera, Flag, Plus, Search, Settings2, StickyNote, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowDown, ArrowUp, BookOpen, Camera, Flag, Plus, Search, Settings2, Sparkles, StickyNote, Trash2, X } from 'lucide-react';
+import { FillSheetModal } from '../ai/FillSheet';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, del, get, patch, post, upload } from '../api';
@@ -142,6 +143,7 @@ function EntitySheet({ entityId, back }: { entityId: string; back?: boolean }) {
   const [draft, setDraft] = useState<Partial<Entity> & { aliasText?: string }>({});
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -254,6 +256,11 @@ function EntitySheet({ entityId, back }: { entityId: string; back?: boolean }) {
             </div>
           </div>
           {canEdit && (
+            <Button size="sm" variant="secondary" onClick={() => setAiOpen(true)} title="Fill in this sheet from the prose with AI">
+              <Sparkles className="size-4" /> <span className="hidden sm:inline">AI</span>
+            </Button>
+          )}
+          {canEdit && (
             <Menu
               items={[
                 ...(e.imageId ? [{ label: 'Remove picture', onSelect: () => void save({ imageId: null }) }] : []),
@@ -263,6 +270,19 @@ function EntitySheet({ entityId, back }: { entityId: string; back?: boolean }) {
           )}
         </div>
 
+        {aiOpen && (
+          <FillSheetModal
+            open
+            onClose={() => setAiOpen(false)}
+            bookId={book.id}
+            entity={e}
+            type={type}
+            onApply={async (p) => {
+              await save(p);
+              await load();
+            }}
+          />
+        )}
         <Field
           label="Also known as"
           hint="Other names, separated by commas. [[Links]] and right-click work with these too."

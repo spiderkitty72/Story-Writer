@@ -70,6 +70,7 @@ export function AdminPage() {
           </ul>
         </Card>
         <ServerSettings />
+        <AiHostsCard />
         <AuditLog key={version} />
       </div>
       <Modal open={creating} onClose={() => setCreating(false)} title="New user">
@@ -295,6 +296,55 @@ function ServerSettings() {
           }}
         />
       </div>
+    </Card>
+  );
+}
+
+/** Which addresses AI providers may be reached at. Cloud providers are always allowed. */
+function AiHostsCard() {
+  const [hosts, setHosts] = useState<string | null>(null);
+  const [envHosts, setEnvHosts] = useState<string[]>([]);
+  const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  useEffect(
+    () =>
+      void get<{ settings: { aiAllowedHosts?: string[] }; envAiHosts?: string[] }>('/api/admin/settings').then((r) => {
+        setHosts((r.settings.aiAllowedHosts ?? []).join('\n'));
+        setEnvHosts(r.envAiHosts ?? []);
+      }),
+    [],
+  );
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setMsg(null);
+    try {
+      const list = (hosts ?? '').split(/[\s,]+/).map((h) => h.trim()).filter(Boolean);
+      await patch('/api/admin/settings', { aiAllowedHosts: list });
+      setMsg({ tone: 'success', text: 'Saved.' });
+    } catch (err) {
+      setMsg({ tone: 'danger', text: err instanceof ApiError ? err.message : 'Could not save.' });
+    }
+  };
+  return (
+    <Card
+      title="AI hosts"
+      description="Addresses users may point Ollama or OpenAI-compatible providers at, one per line, like 192.168.5.20:11434 or *.example.com. OpenAI, Gemini and Anthropic always work. Anything else is blocked so the server can't be used to probe your network."
+    >
+      <form onSubmit={save} className="flex flex-col gap-3">
+        <textarea
+          aria-label="Allowed AI hosts"
+          rows={4}
+          value={hosts ?? ''}
+          disabled={hosts === null}
+          onChange={(e) => setHosts(e.target.value)}
+          placeholder={'192.168.5.20:11434\nopenrouter.ai'}
+          className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm focus:border-accent focus:outline-none"
+        />
+        {envHosts.length > 0 && <p className="text-xs text-muted">Also allowed by AI_ALLOWED_HOSTS: {envHosts.join(', ')}</p>}
+        {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+        <div>
+          <Button type="submit" size="sm" variant="secondary">Save hosts</Button>
+        </div>
+      </form>
     </Card>
   );
 }

@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user web app for planning, writing and exporting books. It runs in Docker behind your own reverse proxy and handles its own accounts and security. It works on phones and installs as an app (PWA).
 
-**Status:** planning release. Accounts, security, the installable app, writing, export, backup, sharing and planning tools are done. AI comes next. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
+**Status:** AI release. Accounts, security, the installable app, writing, export, backup, sharing, planning tools and AI help are done. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
 
 ## Writing
 
@@ -28,6 +28,20 @@ Open **Plan** in any book.
 - **Notes** for research, with tags, `[[links]]` and attachments to scenes.
 - **Find** can also search the codex, notes, beats and timeline.
 - Backups include all of this, pictures too.
+
+## AI
+
+Bring your own model. Nothing is sent anywhere until you press Run, and no AI reply changes your book until you press a button to use it.
+
+- **Your own providers.** Add Ollama, OpenAI, Gemini, Anthropic or any OpenAI-compatible server (LM Studio, vLLM, OpenRouter and so on) under **Settings → AI providers**. Keys are encrypted on the server and never sent back to the browser. Pick a default model for writing and one for background reading.
+- **Beside the editor.** Press **AI** while writing: rewrite, expand, shorten, change tone, fix grammar or make the selected text more vivid; continue the scene, draft from beats, summarize, critique, check continuity or suggest what comes next; summarize or critique a chapter. Replies stream in; you can Replace, Insert, use a summary as the synopsis, copy, or save it as a note.
+- **See exactly what is sent.** **Preview prompt** shows the full text, the provider and a token estimate, and what was shortened to fit the model.
+- **Knowledge tree.** Under the book's **AI** tab, the AI reads each scene once, summarizes it and notes who and what appears, then rolls that up into chapter and book summaries. Only changed scenes are read again. Runs in the background with progress and cancel; you can edit any summary.
+- **Codex suggestions.** Characters, places and things the AI finds that aren't in the codex yet, or new facts about ones that are. Accept or dismiss each.
+- **Ask the book** about plot holes, character arcs or anything else, with the knowledge tree as background. Export a **context pack** (.md or JSON) to use with any other AI tool.
+- **Planning help.** Fill a codex sheet from the prose, answer a character interview in their voice, or convert a plan from one method to another (for example Three-Act to Save the Cat) as a new plan you review first.
+- **Your own prompts** with `{{placeholders}}` such as `{{selection}}`, `{{scene}}`, `{{before}}`, `{{chapter}}`, `{{outline}}`, `{{characters}}` and `{{knowledge}}`.
+- AI summaries are included in backups.
 
 ## Accounts and security
 
@@ -69,11 +83,14 @@ write.example.com {
 
 | Variable | What it does |
 | --- | --- |
-| `APP_SECRET` | Encrypts 2FA secrets (and AI keys later). 32+ random characters. **Back it up and never change it.** |
+| `APP_SECRET` | Encrypts 2FA secrets and AI keys. 32+ random characters. **Back it up and never change it.** |
 | `POSTGRES_PASSWORD` | Password for the bundled database. |
 | `PUBLIC_URL` | The HTTPS address users visit. Used for origin checks and to decide on secure cookies. |
 | `TRUST_PROXY` | `1` for one reverse proxy, `false` for none, or a comma list of proxy IPs. |
 | `SETUP_TOKEN` | Optional fixed first-run token instead of the random one in the logs. |
+| `AI_ALLOWED_HOSTS` | Comma list of extra AI servers users may connect to, such as `ollama:11434` or `*.example.com`. OpenAI, Gemini and Anthropic are always allowed. Admins can add more on the Admin page. Anything else is refused, so the server can't be used to reach your private network. |
+| `AI_RUNS_PER_MINUTE` | AI runs each user may start per minute (default 30). |
+| `AI_MIN_INTERVAL_MS` | Optional pause between background AI calls, to go easy on a small local server. |
 
 ### Upgrading and backups
 
