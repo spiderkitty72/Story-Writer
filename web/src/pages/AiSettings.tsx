@@ -157,7 +157,7 @@ function ProviderModal({ setup, provider, onClose, onSaved }: { setup: AiSetup; 
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState(provider?.defaultModel ?? '');
   const [ctx, setCtx] = useState(String(provider?.contextTokens ?? info.contextTokens));
-  const [maxOut, setMaxOut] = useState(String(provider?.maxOutputTokens ?? 8000));
+  const [maxOut, setMaxOut] = useState(String(provider?.maxOutputTokens ?? info.maxOutputTokens));
   const [models, setModels] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -175,7 +175,7 @@ function ProviderModal({ setup, provider, onClose, onSaved }: { setup: AiSetup; 
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       defaultModel: model.trim(),
       contextTokens: Number(ctx) || info.contextTokens,
-      maxOutputTokens: Number(maxOut) || 8000,
+      maxOutputTokens: Number(maxOut) || info.maxOutputTokens,
     };
     try {
       if (provider) await patch(`/api/ai/providers/${provider.id}`, body);
@@ -208,6 +208,7 @@ function ProviderModal({ setup, provider, onClose, onSaved }: { setup: AiSetup; 
               setKind(k);
               setName(setup.kinds[k].label.split(' (')[0]!);
               setCtx(String(setup.kinds[k].contextTokens));
+              setMaxOut(String(setup.kinds[k].maxOutputTokens));
             }}
             options={(Object.keys(setup.kinds) as ProviderKind[]).map((k) => ({ value: k, label: setup.kinds[k].label }))}
           />
@@ -245,8 +246,14 @@ function ProviderModal({ setup, provider, onClose, onSaved }: { setup: AiSetup; 
           </datalist>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Context size (tokens)" inputMode="numeric" value={ctx} onChange={(e) => setCtx(e.target.value)} hint="How much the model can read at once." />
-          <Field label="Longest reply (tokens)" inputMode="numeric" value={maxOut} onChange={(e) => setMaxOut(e.target.value)} />
+          <Field label="Context size (tokens)" inputMode="numeric" value={ctx} onChange={(e) => setCtx(e.target.value)} hint={kind === 'ollama' ? 'Match what your model and graphics card can handle. Larger lets it read more at once.' : 'How much the model can read at once.'} />
+          <Field
+            label="Longest reply (tokens)"
+            inputMode="numeric"
+            value={maxOut}
+            onChange={(e) => setMaxOut(e.target.value)}
+            hint={Number(maxOut) > Number(ctx) / 4 ? `Capped at ${Math.floor(Number(ctx) / 4).toLocaleString()} so the model has room to read.` : undefined}
+          />
         </div>
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">

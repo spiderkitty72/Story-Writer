@@ -117,7 +117,7 @@ export async function aiRoutes(app: FastifyInstance, ctx: AppContext) {
         apiKeyEnc: input.apiKey ? secrets.encrypt(input.apiKey) : null,
         defaultModel: input.defaultModel ?? '',
         contextTokens: input.contextTokens ?? KIND_INFO[input.kind].contextTokens,
-        maxOutputTokens: input.maxOutputTokens ?? 8000,
+        maxOutputTokens: input.maxOutputTokens ?? KIND_INFO[input.kind].maxOutputTokens,
       })
       .returning();
     return { provider: providerView(p!) };

@@ -21,12 +21,12 @@ export interface Adapter {
   models(): Promise<string[]>;
 }
 
-export const KIND_INFO: Record<ProviderKind, { label: string; needsUrl: boolean; needsKey: boolean; hint: string; contextTokens: number }> = {
-  ollama: { label: 'Ollama', needsUrl: true, needsKey: false, hint: 'http://192.168.1.20:11434', contextTokens: 8192 },
-  openai: { label: 'OpenAI', needsUrl: false, needsKey: true, hint: '', contextTokens: 128000 },
-  openai_compat: { label: 'OpenAI-compatible (LM Studio, OpenRouter, vLLM)', needsUrl: true, needsKey: false, hint: 'http://192.168.1.20:1234/v1', contextTokens: 32000 },
-  gemini: { label: 'Google Gemini', needsUrl: false, needsKey: true, hint: '', contextTokens: 1000000 },
-  anthropic: { label: 'Anthropic', needsUrl: false, needsKey: true, hint: '', contextTokens: 200000 },
+export const KIND_INFO: Record<ProviderKind, { label: string; needsUrl: boolean; needsKey: boolean; hint: string; contextTokens: number; maxOutputTokens: number }> = {
+  ollama: { label: 'Ollama', needsUrl: true, needsKey: false, hint: 'http://192.168.1.20:11434', contextTokens: 8192, maxOutputTokens: 2048 },
+  openai: { label: 'OpenAI', needsUrl: false, needsKey: true, hint: '', contextTokens: 128000, maxOutputTokens: 8000 },
+  openai_compat: { label: 'OpenAI-compatible (LM Studio, OpenRouter, vLLM)', needsUrl: true, needsKey: false, hint: 'http://192.168.1.20:1234/v1', contextTokens: 32000, maxOutputTokens: 4096 },
+  gemini: { label: 'Google Gemini', needsUrl: false, needsKey: true, hint: '', contextTokens: 1000000, maxOutputTokens: 8000 },
+  anthropic: { label: 'Anthropic', needsUrl: false, needsKey: true, hint: '', contextTokens: 200000, maxOutputTokens: 8000 },
 };
 
 export function adapterFor(p: ProviderConfig, safeFetch: SafeFetch): Adapter {
