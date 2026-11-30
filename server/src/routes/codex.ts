@@ -5,7 +5,7 @@ import type { AppContext } from '../app.js';
 import { assets, chapters, entities, entityTypes, links, notes, scenes, type Entity } from '../db/schema.js';
 import { requireBook, touchBook, type BookRole } from '../lib/access.js';
 import { badRequest, notFound } from '../lib/http.js';
-import { assertInBook, deleteLinksFor, ensureEntityTypes, LINK_KINDS, linksFor, norm, wikilinkTargets } from '../lib/planning.js';
+import { assertInBook, deleteLinksFor, ensureEntityTypes, LINK_KINDS, linksFor, norm, WIKILINK_RE, wikilinkTargets } from '../lib/planning.js';
 import { ENTITY_TYPES, PLAN_TEMPLATES } from '../lib/templates.js';
 import { requireAuth } from '../plugins/auth.js';
 
@@ -146,9 +146,14 @@ export async function codexRoutes(app: FastifyInstance, ctx: AppContext) {
       .orderBy(asc(chapters.position), asc(scenes.position));
     const mentions = sceneRows.flatMap((s) => {
       let n = 0;
-      for (const [k, c] of wikilinkTargets(s.contentMd)) if (names.has(k)) n += c;
+      let first: { from: number; to: number } | null = null;
+      for (const m of s.contentMd.matchAll(WIKILINK_RE)) {
+        if (!names.has(norm(m[1]!))) continue;
+        n++;
+        first ??= { from: m.index!, to: m.index! + m[0].length };
+      }
       const pov = s.povEntityId === entity.id;
-      return n || pov ? [{ sceneId: s.id, sceneTitle: s.title, chapterTitle: s.chapterTitle, count: n, pov }] : [];
+      return n || pov ? [{ sceneId: s.id, sceneTitle: s.title, chapterTitle: s.chapterTitle, count: n, pov, first }] : [];
     });
     const noteRows = await db.select({ id: notes.id, title: notes.title, contentMd: notes.contentMd }).from(notes).where(and(eq(notes.bookId, book.id), ilike(notes.contentMd, '%[[%')));
     const noteMentions = noteRows.flatMap((n) => ([...wikilinkTargets(n.contentMd).keys()].some((k) => names.has(k)) ? [{ noteId: n.id, title: n.title }] : []));

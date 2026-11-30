@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, ListTree, Search, Settings2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Compass, ListTree, Search, Settings2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router';
 import { useMediaQuery } from '../components/menu';
@@ -8,6 +8,7 @@ import { BookProvider, useBook } from './context';
 import { FindPage } from './Find';
 import { BookSettingsPage } from './Settings';
 import { Inspector, WritePage } from './Write';
+import { PlanRoot } from '../plan/PlanRoot';
 
 export function BookRoot() {
   const { bookId } = useParams();
@@ -34,11 +35,15 @@ export function BookRoot() {
 }
 
 function BookLayout() {
-  const { book, chapters } = useBook();
+  const { book, chapters, peek } = useBook();
   const desktop = useMediaQuery('(min-width: 768px)');
   const wide = useMediaQuery('(min-width: 1200px)');
   const [focus, setFocus] = useState(false);
   const [inspector, setInspector] = useState(false);
+  // "Show beside the text" from the right-click menu opens the side panel.
+  useEffect(() => {
+    if (peek) setInspector(true);
+  }, [peek]);
   const [binderOpen, setBinderOpen] = useState(false);
   const location = useLocation();
   const sceneMatch = /\/scenes\/([^/]+)/.exec(location.pathname);
@@ -95,6 +100,7 @@ function BookLayout() {
         </div>
         <nav className="flex items-center gap-1" aria-label="Book">
           {tab(lastScene ? `/books/${book.id}/scenes/${lastScene}` : `/books/${book.id}`, 'Write', BookOpen, onWrite)}
+          {tab(`/books/${book.id}/plan`, 'Plan', Compass, location.pathname.includes('/plan'))}
           {tab(`/books/${book.id}/find`, 'Find', Search, location.pathname.endsWith('/find'))}
           {tab(`/books/${book.id}/settings`, 'Book', Settings2, location.pathname.endsWith('/settings'))}
         </nav>
@@ -121,6 +127,7 @@ function BookLayout() {
               path="scenes/:sceneId"
               element={<WritePage focus={focus && desktop} setFocus={setFocus} showInspector={inspector} setShowInspector={setInspector} />}
             />
+            <Route path="plan/*" element={<PlanRoot />} />
             <Route path="find" element={<FindPage />} />
             <Route path="settings" element={<BookSettingsPage />} />
             <Route path="*" element={<Navigate to="." replace />} />
@@ -133,7 +140,7 @@ function BookLayout() {
         )}
       </div>
       {onWrite && inspector && !wide && (
-        <Modal open onClose={() => setInspector(false)} title="Scene">
+        <Modal open onClose={() => setInspector(false)} title={peek ? 'Details' : 'Scene'}>
           <div className="-m-4">
             <Inspector sceneId={sceneId!} />
           </div>

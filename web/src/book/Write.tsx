@@ -21,9 +21,13 @@ import {
   Strikethrough,
   TriangleAlert,
   Undo2,
+  UserPlus,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import { WIKILINK_RE, type NameHit } from '../lib/names';
+import { EntityMenu, entityPath, NewEntityModal } from './codexWidgets';
+import { EntityPeek, SceneContext } from './SceneContext';
 import { ApiError, get, patch, post } from '../api';
 import { Select, TextArea } from '../components/menu';
 import { Alert, Button, cx, Modal, Spinner } from '../components/ui';
@@ -51,7 +55,18 @@ function SceneEditor({
   showInspector: boolean;
   setShowInspector: (v: boolean) => void;
 }) {
-  const { canEdit, patchScene, setLiveWords, chapters } = useBook();
+  const { canEdit, patchScene, setLiveWords, chapters, names, types, entities, book, setPeek } = useBook();
+  const navigate = useNavigate();
+  const codex = useMemo(() => ({ names, types, entities }), [names, types, entities]);
+  const [menu, setMenu] = useState<{ hit: NameHit; x: number; y: number } | null>(null);
+  const [newEntry, setNewEntry] = useState<{ name: string; from: number; to: number } | null>(null);
+  const handlers = useMemo(
+    () => ({
+      onEntityMenu: (e: { hit: NameHit; x: number; y: number }) => setMenu(e),
+      onOpenEntity: (e: { id: string }) => navigate(entityPath(book.id, e.id)),
+    }),
+    [navigate, book.id],
+  );
   const doc = useSceneDoc(sceneId, !canEdit, (s) => patchScene(s.id, s));
   const editor = useRef<EditorHandle>(null);
   const [preview, setPreview] = useState(false);
@@ -85,6 +100,22 @@ function SceneEditor({
     </button>
   );
   const ed = () => editor.current;
+  const toggleLink = (hit: NameHit) => {
+    const slice = doc.text.slice(hit.from, hit.to);
+    if (hit.link) {
+      WIKILINK_RE.lastIndex = 0;
+      const m = WIKILINK_RE.exec(slice);
+      ed()?.replaceRange(hit.from, hit.to, (m?.[2]?.trim() || m?.[1] || slice).trim());
+    } else {
+      ed()?.replaceRange(hit.from, hit.to, `[[${slice}]]`);
+    }
+  };
+  const addToCodex = () => {
+    const v = ed()?.view();
+    const r = v?.state.selection.main;
+    const text = r ? v!.state.sliceDoc(r.from, r.to).trim() : '';
+    setNewEntry({ name: text.length <= 200 && !text.includes('\n') ? text : '', from: r?.from ?? 0, to: r?.to ?? 0 });
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -106,6 +137,8 @@ function SceneEditor({
             {tb('Undo', <Undo2 className="size-[18px]" />, () => ed()?.undo())}
             {tb('Redo', <Redo2 className="size-[18px]" />, () => ed()?.redo())}
             {tb('Find in scene (Ctrl+F)', <Search className="size-[18px]" />, () => ed()?.find())}
+            <span className="mx-1 h-6 w-px shrink-0 bg-border" />
+            {tb('Add to codex (select a name first)', <UserPlus className="size-[18px]" />, addToCodex)}
           </>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
@@ -142,11 +175,19 @@ function SceneEditor({
 
       <div className="relative min-h-0 flex-1">
         <div className={cx('absolute inset-0', preview && 'hidden')}>
-          <Editor ref={editor} initialText={doc.text} readOnly={!canEdit || !!doc.conflict} onChange={doc.setText} initialSelection={select} />
+          <Editor
+            ref={editor}
+            initialText={doc.text}
+            readOnly={!canEdit || !!doc.conflict}
+            onChange={doc.setText}
+            initialSelection={select}
+            codex={codex}
+            handlers={handlers}
+          />
         </div>
         {preview && (
           <div className="absolute inset-0">
-            <Preview text={doc.text} />
+            <Preview text={doc.text} names={names} bookId={book.id} />
           </div>
         )}
       </div>
@@ -161,6 +202,29 @@ function SceneEditor({
         </span>
       </div>
 
+      {menu && (
+        <EntityMenu
+          {...menu}
+          canEdit={canEdit && !preview}
+          onClose={() => setMenu(null)}
+          onPeek={(e) => {
+            setPeek(e.id);
+            setShowInspector(true);
+          }}
+          onToggleLink={toggleLink}
+        />
+      )}
+      <NewEntityModal
+        open={!!newEntry}
+        initialName={newEntry?.name}
+        onClose={() => setNewEntry(null)}
+        onCreated={(e) => {
+          // Turn the selected name into a [[link]] to the new entry.
+          if (newEntry && newEntry.to > newEntry.from && doc.text.slice(newEntry.from, newEntry.to).trim() === e.name) ed()?.replaceRange(newEntry.from, newEntry.to, `[[${e.name}]]`);
+          setPeek(e.id);
+          setShowInspector(true);
+        }}
+      />
       <RevisionsModal
         open={history}
         sceneId={sceneId}
@@ -292,6 +356,36 @@ function RevisionsModal({ open, sceneId, canEdit, onClose, onRestored }: { open:
 
 /** Scene title, status and synopsis. */
 export function Inspector({ sceneId }: { sceneId: string }) {
+  const { peek, setPeek } = useBook();
+  const [tab, setTab] = useState<'scene' | 'entry'>(peek ? 'entry' : 'scene');
+  useEffect(() => setTab(peek ? 'entry' : 'scene'), [peek]);
+  return (
+    <div className="flex flex-col">
+      {peek && (
+        <div className="flex gap-1 border-b border-border px-3 pt-2">
+          {(['scene', 'entry'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cx('-mb-px border-b-2 px-3 pb-2 text-sm font-medium', tab === t ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-text')}
+            >
+              {t === 'scene' ? 'Scene' : 'Codex entry'}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'entry' && peek ? (
+        <div className="p-4">
+          <EntityPeek entityId={peek} onClose={() => setPeek(null)} />
+        </div>
+      ) : (
+        <SceneDetails sceneId={sceneId} />
+      )}
+    </div>
+  );
+}
+
+function SceneDetails({ sceneId }: { sceneId: string }) {
   const { chapters, canEdit, patchScene } = useBook();
   const s = chapters.flatMap((c) => c.scenes).find((x) => x.id === sceneId);
   const [title, setTitle] = useState(s?.title ?? '');
@@ -337,6 +431,7 @@ export function Inspector({ sceneId }: { sceneId: string }) {
         onChange={(e) => setSynopsis(e.target.value)}
         onBlur={() => synopsis !== s.synopsis && void save({ synopsis })}
       />
+      <SceneContext sceneId={sceneId} />
       <p className="text-xs text-muted">Last changed {timeAgo(s.updatedAt)}.</p>
     </div>
   );

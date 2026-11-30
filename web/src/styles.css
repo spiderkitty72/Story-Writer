@@ -22,6 +22,7 @@
   --success-soft: #e6f4ec;
   --ring: rgb(154 74 36 / 0.35);
   --shadow: 0 1px 2px rgb(34 32 28 / 0.06), 0 4px 16px rgb(34 32 28 / 0.06);
+  --paper: #fffaee;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,6 +44,7 @@
     --success-soft: #183126;
     --ring: rgb(227 161 114 / 0.4);
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+    --paper: #24211d;
   }
 }
 
@@ -64,6 +66,7 @@
   --success-soft: #183126;
   --ring: rgb(227 161 114 / 0.4);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+  --paper: #24211d;
 }
 
 @theme inline {
@@ -187,4 +190,45 @@ body {
 .prose-sw img {
   max-width: 100%;
   border-radius: 8px;
+}
+
+/* Codex hover card (shown by the editor for [[links]]). */
+.sw-entity-card {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  max-width: 20rem;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sw-entity-card img {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.sw-entity-card-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+.sw-entity-card-type,
+.sw-entity-card-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sw-entity-card p {
+  margin: 4px 0;
+}
+.sw-entity-card-hint {
+  margin-top: 4px;
+}
+.prose-sw a.wikilink {
+  color: var(--accent);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.prose-sw span.wikilink-missing {
+  color: var(--muted);
+  text-decoration: underline dashed;
 }
