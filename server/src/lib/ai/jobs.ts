@@ -7,7 +7,7 @@ import { bookOutline } from './context.js';
 import { AiError } from './net.js';
 import { complete, type ChatRequest } from './providers.js';
 import { estimateTokens } from './prompts.js';
-import { pace, parseJsonReply, resolveProvider, sleep } from './service.js';
+import { pace, parseJsonReply, promptRoom, resolveProvider, sleep } from './service.js';
 
 type Job = typeof aiJobs.$inferSelect;
 type Facts = {
@@ -18,21 +18,29 @@ type Facts = {
   relationships?: { a: string; b: string; relation: string }[];
 };
 
-const EXTRACT_SYSTEM = 'You read one scene of a novel and record what happens in it, accurately and without inventing anything. Reply with JSON only.';
-const EXTRACT_PROMPT = (title: string, text: string) => `Scene "${title}":
+const EXTRACT_SYSTEM =
+  'You read a passage from a novel and record what happens in it. Use only what the passage says. Never invent names, places or events, and never continue the story. Reply with JSON only.';
+const EXTRACT_PROMPT = (title: string, text: string, part?: { n: number; of: number; before: string }) => `Below is ${
+  part ? `part ${part.n} of ${part.of} of the scene "${title}"` : `the scene "${title}"`
+}, between <passage> tags.${part?.before ? `\n\nWhat happened earlier in this scene: ${part.before}` : ''}
 
+<passage>
 ${text}
+</passage>
 
-Return JSON with this shape:
+Record only what happens inside the passage. Return JSON with this shape:
 {"summary": "2 to 4 sentences: who, where, what happens, what changes",
  "characters": [{"name": "...", "notes": "what this scene shows about them"}],
  "places": [{"name": "...", "notes": "..."}],
  "items": [{"name": "...", "notes": "..."}],
  "events": ["..."],
  "relationships": [{"a": "...", "b": "...", "relation": "..."}]}
-Use the names as the text writes them. Only include named characters, places and items.`;
+Use the names exactly as the passage writes them. Only include named characters, places and items that appear in the passage.`;
 
-const ROLLUP_SYSTEM = 'You summarize fiction accurately and briefly. Do not invent anything. Reply with the summary only.';
+const ROLLUP_SYSTEM =
+  'You summarize fiction accurately and briefly. Use only the summaries you are given: never invent characters, places, events or a premise, and never continue the story. Reply with the summary only.';
+/** A crawl reply is a short summary or a small JSON object, so it needs far less room than a writing reply. */
+const CRAWL_REPLY = 1500;
 
 /**
  * Runs long AI work in the background, in this process, with state in the ai_jobs table.
@@ -141,7 +149,9 @@ export class JobRunner {
   private async crawl(job: Job, signal: AbortSignal) {
     const { db } = this.ctx;
     const params = job.params as { force?: boolean; providerId?: string; model?: string };
-    const ai = await resolveProvider(this.ctx, job.userId, 'crawl', params.providerId, params.model);
+    const resolved = await resolveProvider(this.ctx, job.userId, 'crawl', params.providerId, params.model);
+    const reply = Math.min(resolved.maxTokens, CRAWL_REPLY);
+    const ai = { ...resolved, maxTokens: reply, budget: promptRoom(resolved.provider.contextTokens, reply) };
     const [book] = await db.select().from(books).where(eq(books.id, job.bookId));
     if (!book) throw new AiError('The book was deleted.');
     const outline = await bookOutline(db, book.id);
@@ -208,7 +218,7 @@ export class JobRunner {
         ? await this.rollup(
             job.userId,
             ai,
-            `Write a summary of the book "${book.title}" so far in two or three paragraphs: premise, main characters, and the main line of events, from these chapter summaries:\n\n${parts.map(([t, sum]) => `${t}: ${sum}`).join('\n')}`,
+            `Write a summary of the book "${book.title}" so far in two or three paragraphs, covering the main characters and the main line of events. Use only these chapter summaries, in order:\n\n${parts.map(([t, sum]) => `${t}: ${sum}`).join('\n')}`,
             signal,
           )
         : '';
@@ -227,7 +237,7 @@ export class JobRunner {
 
   private async extractScene(userId: string, ai: Awaited<ReturnType<typeof resolveProvider>>, title: string, text: string, signal: AbortSignal) {
     // Long scenes are read in pieces that fit the model, then the pieces are merged.
-    const room = Math.max(2000, (ai.budget - estimateTokens(EXTRACT_SYSTEM + EXTRACT_PROMPT(title, '')) - 200) * 4);
+    const room = Math.max(2000, (ai.budget - estimateTokens(EXTRACT_SYSTEM + EXTRACT_PROMPT(title, '', { n: 1, of: 2, before: 'x'.repeat(1500) })) - 200) * 4);
     const chunks: string[] = [];
     let cur = '';
     for (const para of text.split(/\n\s*\n/)) {
@@ -240,10 +250,12 @@ export class JobRunner {
     if (cur) chunks.push(cur);
     const facts: Required<Facts> = { characters: [], places: [], items: [], events: [], relationships: [] };
     const summaries: string[] = [];
-    for (const chunk of chunks) {
+    for (const [i, chunk] of chunks.entries()) {
       let parsed: Record<string, unknown> | null = null;
+      // Each later piece is told what came before, so the model doesn't guess at the setup.
+      const part = chunks.length > 1 ? { n: i + 1, of: chunks.length, before: summaries.join(' ').slice(-1500) } : undefined;
       for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
-        const reply = await this.call(userId, ai, { system: EXTRACT_SYSTEM, json: true, messages: [{ role: 'user', content: EXTRACT_PROMPT(title, chunk) }] }, signal);
+        const reply = await this.call(userId, ai, { system: EXTRACT_SYSTEM, json: true, messages: [{ role: 'user', content: EXTRACT_PROMPT(title, chunk, part) }] }, signal);
         parsed = parseJsonReply(reply);
       }
       if (!parsed) throw new AiError(`The model did not return usable JSON for “${title}”. A larger model may work better.`, 'bad_json');
@@ -263,7 +275,7 @@ export class JobRunner {
           .map((r) => ({ a: r.a.slice(0, 120), b: r.b.slice(0, 120), relation: r.relation.slice(0, 300) })),
       );
     }
-    const summary = summaries.length > 1 ? await this.rollup(userId, ai, `Combine these partial summaries of the scene "${title}" into one summary of 2 to 4 sentences:\n\n${summaries.join('\n')}`, signal) : (summaries[0] ?? '');
+    const summary = summaries.length > 1 ? await this.rollup(userId, ai, `These are summaries of consecutive parts of the scene "${title}", in order. Combine them into one summary of 2 to 4 sentences:\n\n${summaries.map((x, i) => `Part ${i + 1}: ${x}`).join('\n')}`, signal) : (summaries[0] ?? '');
     return { summary, facts };
   }
 

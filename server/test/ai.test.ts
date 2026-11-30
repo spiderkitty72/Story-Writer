@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hostAllowed } from '../src/lib/ai/net.js';
+import { promptRoom, replyRoom } from '../src/lib/ai/service.js';
 import { Client, makeApp, setupAdmin } from './helpers.js';
 
 // ---------------------------------------------------------------- a fake model server (OpenAI-compatible and Ollama)
@@ -14,7 +15,7 @@ let fake: Server;
 let base: string;
 
 const sceneFacts = (prompt: string) => {
-  const title = /Scene "([^"]+)"/.exec(prompt)?.[1] ?? 'scene';
+  const title = /scene "([^"]+)"/i.exec(prompt)?.[1] ?? 'scene';
   return JSON.stringify({
     summary: `Summary of ${title}.`,
     characters: [{ name: 'Mara', notes: `Mara does something in ${title}.` }],
@@ -145,6 +146,16 @@ describe('AI host allowlist', () => {
     expect(hostAllowed(new URL('https://ai.example.com'), ['*.example.com'])).toBe(true);
     expect(hostAllowed(new URL('https://evilexample.com'), ['*.example.com'])).toBe(false);
     expect(hostAllowed(new URL('http://[::1]:11434'), ['[::1]:11434'])).toBe(true);
+  });
+});
+
+describe('reply room', () => {
+  it('never lets the reply crowd out the text the model reads', () => {
+    // An 8k local model with an 8k reply limit used to leave ~1,000 tokens to read the book.
+    const reply = replyRoom(8192, 8000);
+    expect(reply).toBe(2048);
+    expect(promptRoom(8192, reply)).toBeGreaterThan(5000);
+    expect(replyRoom(200000, 8000)).toBe(8000);
   });
 });
 
@@ -279,7 +290,7 @@ describe('knowledge tree', () => {
   it('summarizes scenes, chapters and the book in the background', async () => {
     const before = seen.length;
     const r = await alice.post(`/api/books/${bookId}/knowledge/crawl`, {});
-    expect(r.status).toBe(200);
+    expect(r.body).toHaveProperty('job');
     expect((await alice.post(`/api/books/${bookId}/knowledge/crawl`, {})).status).toBe(409);
     const job = await waitForJob(alice, r.body.job.id);
     expect(job.status).toBe('done');
@@ -345,7 +356,14 @@ describe('knowledge tree', () => {
     await saveScene(bob, bs, 'Captain Rell sailed past the lighthouse at dawn with a hold full of salt and a crew that did not trust him at all.');
     const job = await waitForJob(bob, (await bob.post(`/api/books/${bobBook}/knowledge/crawl`, {})).body.job.id);
     expect(job.status).toBe('done');
-    expect(seen.some((s) => s.path === '/api/chat' && s.body.format === 'json')).toBe(true);
+    const call = seen.filter((s) => s.path === '/api/chat' && s.body.format === 'json').at(-1)!;
+    expect(call).toBeTruthy();
+    // The scene itself is sent, and the reply is kept small so the model has room to read.
+    const msgs = call.body.messages as { role: string; content: string }[];
+    expect(msgs.at(-1)!.content).toContain('Captain Rell sailed past the lighthouse');
+    const opts = call.body.options as { num_ctx: number; num_predict: number };
+    expect(opts.num_predict).toBeLessThanOrEqual(1500);
+    expect(opts.num_ctx).toBeGreaterThan(opts.num_predict * 4);
   });
 
   it('is kept in backups', async () => {

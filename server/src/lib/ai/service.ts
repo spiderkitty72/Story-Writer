@@ -22,6 +22,14 @@ export const clearHostCache = () => {
   cache = null;
 };
 
+/**
+ * The reply never gets more than a quarter of the context. Otherwise a small local model
+ * (say 8k context and an 8k reply limit) would leave almost no room to read the book, and
+ * the model would be summarizing a sliver of text and filling in the rest.
+ */
+export const replyRoom = (contextTokens: number, maxOutputTokens: number) => Math.max(256, Math.min(maxOutputTokens, Math.floor(contextTokens / 4)));
+export const promptRoom = (contextTokens: number, reply: number) => Math.max(1000, contextTokens - reply - 200);
+
 export async function resolveProvider(ctx: AppContext, userId: string, task: Task, providerId?: string, model?: string) {
   const { db, secrets } = ctx;
   let row: AiProvider | undefined;
@@ -36,13 +44,14 @@ export async function resolveProvider(ctx: AppContext, userId: string, task: Tas
   const hosts = await allowedHosts(ctx);
   const apiKey = row.apiKeyEnc ? secrets.decrypt(row.apiKeyEnc) : null;
   const adapter = adapterFor({ kind: row.kind, baseUrl: row.baseUrl, apiKey, contextTokens: row.contextTokens }, makeSafeFetch(() => hosts));
+  const reply = replyRoom(row.contextTokens, row.maxOutputTokens);
   return {
     provider: row,
     adapter,
     model: useModel,
-    maxTokens: row.maxOutputTokens,
+    maxTokens: reply,
     /** Room left for the prompt once the reply has space. */
-    budget: Math.max(1000, row.contextTokens - row.maxOutputTokens - 200),
+    budget: promptRoom(row.contextTokens, reply),
   };
 }
 

@@ -3,7 +3,7 @@ import { ApiError, apiHeaders, get } from '../api';
 
 export type ProviderKind = 'ollama' | 'openai' | 'openai_compat' | 'gemini' | 'anthropic';
 export type Provider = { id: string; name: string; kind: ProviderKind; baseUrl: string | null; hasKey: boolean; defaultModel: string; contextTokens: number; maxOutputTokens: number };
-export type KindInfo = { label: string; needsUrl: boolean; needsKey: boolean; hint: string; contextTokens: number };
+export type KindInfo = { label: string; needsUrl: boolean; needsKey: boolean; hint: string; contextTokens: number; maxOutputTokens: number };
 export type AiPrefs = Partial<Record<'write' | 'crawl', { providerId: string; model: string }>>;
 export type PromptScope = 'selection' | 'scene' | 'chapter' | 'book' | 'entity' | 'plan';
 export type AiPrompt = { id: string; name: string; scope: PromptScope; description: string; output: 'text' | 'json'; askInstruction?: string; system: string; template: string; builtIn: boolean };
