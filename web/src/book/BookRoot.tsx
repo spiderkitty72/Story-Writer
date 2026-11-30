@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Compass, ListTree, Search, Settings2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Compass, ListTree, Search, Settings2, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router';
 import { useMediaQuery } from '../components/menu';
@@ -9,6 +9,7 @@ import { FindPage } from './Find';
 import { BookSettingsPage } from './Settings';
 import { Inspector, WritePage } from './Write';
 import { PlanRoot } from '../plan/PlanRoot';
+import { AiPage } from '../ai/AiPage';
 
 export function BookRoot() {
   const { bookId } = useParams();
@@ -101,6 +102,7 @@ function BookLayout() {
         <nav className="flex items-center gap-1" aria-label="Book">
           {tab(lastScene ? `/books/${book.id}/scenes/${lastScene}` : `/books/${book.id}`, 'Write', BookOpen, onWrite)}
           {tab(`/books/${book.id}/plan`, 'Plan', Compass, location.pathname.includes('/plan'))}
+          {tab(`/books/${book.id}/ai`, 'AI', Sparkles, /\/ai(\/|$)/.test(location.pathname))}
           {tab(`/books/${book.id}/find`, 'Find', Search, location.pathname.endsWith('/find'))}
           {tab(`/books/${book.id}/settings`, 'Book', Settings2, location.pathname.endsWith('/settings'))}
         </nav>
@@ -128,6 +130,7 @@ function BookLayout() {
               element={<WritePage focus={focus && desktop} setFocus={setFocus} showInspector={inspector} setShowInspector={setInspector} />}
             />
             <Route path="plan/*" element={<PlanRoot />} />
+            <Route path="ai/*" element={<AiPage />} />
             <Route path="find" element={<FindPage />} />
             <Route path="settings" element={<BookSettingsPage />} />
             <Route path="*" element={<Navigate to="." replace />} />

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api, ApiError, del, get, patch, post } from '../api';
 import { Menu, PromptModal, TextArea, useMediaQuery } from '../components/menu';
+import { ConvertPlanModal } from '../ai/ConvertPlan';
 import { Alert, Button, cx, Modal, Spinner } from '../components/ui';
 import { useBook } from '../book/context';
 import { planPath, SceneFields } from '../book/SceneContext';
@@ -136,6 +137,7 @@ function PlanView({ plan, reload, onDeleted, side, onClose }: { plan: Plan; relo
   const tpl = templates.find((t) => t.key === plan.templateKey);
   const [rename, setRename] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [convert, setConvert] = useState(false);
   return (
     <div className="h-full overflow-y-auto">
       <div className={cx('mx-auto flex flex-col gap-4 p-4 pb-24', side ? 'max-w-none sm:p-6' : 'max-w-4xl sm:p-8')}>
@@ -148,6 +150,7 @@ function PlanView({ plan, reload, onDeleted, side, onClose }: { plan: Plan; relo
             {canEdit && (
               <Menu
                 items={[
+                  ...(tpl?.shape !== 'scene_fields' ? [{ label: 'Convert to another method with AI', onSelect: () => setConvert(true) }] : []),
                   { label: 'Rename', onSelect: () => setRename(true) },
                   { label: 'Remove this method', danger: true, onSelect: () => setConfirm(true) },
                 ]}
@@ -168,6 +171,7 @@ function PlanView({ plan, reload, onDeleted, side, onClose }: { plan: Plan; relo
           <Beats plan={plan} reload={reload} />
         )}
       </div>
+      {convert && <ConvertPlanModal plan={plan} onClose={() => setConvert(false)} onCreated={reload} />}
       <PromptModal
         open={rename}
         title="Rename"

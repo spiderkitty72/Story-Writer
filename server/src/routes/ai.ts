@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
-import { aiJobs, aiPrompts, aiProviders, aiSuggestions, knowledgeNodes, users, type AiProvider } from '../db/schema.js';
+import { aiJobs, aiPrompts, aiProviders, aiSuggestions, entities, knowledgeNodes, users, type AiProvider } from '../db/schema.js';
 import { requireBook } from '../lib/access.js';
 import { sha256 } from '../lib/crypto.js';
 import { badRequest, conflict, notFound } from '../lib/http.js';
@@ -408,9 +408,22 @@ export async function aiRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/api/books/:id/ai/pack', auth, async (req) => {
     const { book } = await requireBook(db, req, params.parse(req.params).id);
     const input = z.object({ pack }).parse(req.body);
-    const k = await assembleKnowledge(db, book, input.pack ?? {});
+    const p = input.pack ?? {};
+    const k = await assembleKnowledge(db, book, p);
     const markdown = `# ${book.title}: context\n\n${k.text}`.trim() + '\n';
-    return { markdown, tokens: estimateTokens(markdown) };
+    // The same material as structured data, for use in other tools.
+    const nodes = await db.select().from(knowledgeNodes).where(eq(knowledgeNodes.bookId, book.id));
+    const sum = (kind: string, refId: string) => nodes.find((n) => n.kind === kind && n.refId === refId)?.summary ?? '';
+    const outline = await bookOutline(db, book.id);
+    const ents = p.entities?.length ? await db.select().from(entities).where(and(eq(entities.bookId, book.id), inArray(entities.id, p.entities))) : [];
+    const json = {
+      book: book.title,
+      summary: p.summary !== false ? sum('book', book.id) : undefined,
+      chapters: outline.filter((c) => p.chapters?.includes(c.id)).map((c) => ({ title: c.title, summary: sum('chapter', c.id) })),
+      scenes: outline.flatMap((c) => c.scenes.filter((s) => p.scenes?.includes(s.id)).map((s) => ({ chapter: c.title, title: s.title, summary: sum('scene', s.id) }))),
+      entities: ents.map((e) => ({ name: e.name, aliases: e.aliases, summary: e.summary, fields: e.fields })),
+    };
+    return { markdown, json, tokens: estimateTokens(markdown) };
   });
 }
 

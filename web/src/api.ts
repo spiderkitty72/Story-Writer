@@ -28,6 +28,11 @@ export function setCsrfToken(t: string) {
   csrfToken = t;
 }
 
+/** The headers every API write needs (for calls that can't use api(), such as streams). */
+export function apiHeaders(): Record<string, string> {
+  return { 'X-Requested-With': 'StoryWriter', 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) };
+}
+
 export async function api<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'X-Requested-With': 'StoryWriter' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -59,6 +64,7 @@ function safeParse(s: string) {
 export const get = <T>(url: string) => api<T>('GET', url);
 export const post = <T>(url: string, body: unknown = {}) => api<T>('POST', url, body);
 export const patch = <T>(url: string, body: unknown) => api<T>('PATCH', url, body);
+export const put = <T>(url: string, body: unknown) => api<T>('PUT', url, body);
 export const del = <T>(url: string, body?: unknown) => api<T>('DELETE', url, body);
 
 /** Uploads raw bytes (e.g. a backup zip) with the same auth headers as api(). */

@@ -18,6 +18,7 @@ import {
   Redo2,
   Search,
   SeparatorHorizontal,
+  Sparkles,
   Strikethrough,
   TriangleAlert,
   Undo2,
@@ -35,6 +36,8 @@ import { Editor, type EditorHandle } from '../editor/Editor';
 import { Preview } from '../editor/Preview';
 import { countWords, fmt, STATUSES, timeAgo, type Scene } from '../lib/types';
 import { useBook } from './context';
+import { AiPanel, type EditorAccess } from '../ai/AiPanel';
+import { useMediaQuery } from '../components/menu';
 import { useSceneDoc, type SaveState } from './useSceneDoc';
 
 export function WritePage({ focus, setFocus, showInspector, setShowInspector }: { focus: boolean; setFocus: (v: boolean) => void; showInspector: boolean; setShowInspector: (v: boolean) => void }) {
@@ -71,10 +74,24 @@ function SceneEditor({
   const editor = useRef<EditorHandle>(null);
   const [preview, setPreview] = useState(false);
   const [history, setHistory] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const roomy = useMediaQuery('(min-width: 1024px)');
+  const editorAccess = useMemo<EditorAccess>(
+    () => ({
+      snapshot: () => {
+        const v = editor.current?.view();
+        if (!v) return null;
+        const r = v.state.selection.main;
+        return { text: v.state.doc.toString(), from: r.from, to: r.to };
+      },
+      replace: (from, to, text) => editor.current?.replaceRange(from, to, text),
+    }),
+    [],
+  );
   const location = useLocation();
   const select = (location.state as { select?: { from: number; to: number } } | null)?.select;
 
-  const outline = chapters.flatMap((c) => c.scenes.map((s) => ({ ...s, chapterTitle: c.title }))).find((s) => s.id === sceneId);
+  const outline = chapters.flatMap((c) => c.scenes.map((s) => ({ ...s, chapterTitle: c.title, chapterId: c.id }))).find((s) => s.id === sceneId);
   const words = countWords(doc.text);
   useEffect(() => setLiveWords(sceneId, words), [sceneId, words, setLiveWords]);
 
@@ -143,6 +160,7 @@ function SceneEditor({
         )}
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
           {tb(preview ? 'Back to editing' : 'Preview', <Eye className="size-[18px]" />, () => setPreview((p) => !p), preview ? 'bg-accent-soft text-accent' : '')}
+          {tb('AI', <Sparkles className="size-[18px]" />, () => setAiOpen((o) => !o), aiOpen ? 'bg-accent-soft text-accent' : '')}
           {tb('History', <History className="size-[18px]" />, () => setHistory(true))}
           {tb(focus ? 'Exit focus mode' : 'Focus mode', focus ? <Minimize2 className="size-[18px]" /> : <Maximize2 className="size-[18px]" />, () => setFocus(!focus), 'hidden md:flex')}
           {tb('Scene details', <PanelRight className="size-[18px]" />, () => setShowInspector(!showInspector), showInspector ? 'bg-accent-soft text-accent' : '')}
@@ -173,7 +191,8 @@ function SceneEditor({
       )}
       {doc.state === 'error' && doc.error && <div className="px-4 pt-3"><Alert>{doc.error} Your text is kept on this device and will retry.</Alert></div>}
 
-      <div className="relative min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1">
         <div className={cx('absolute inset-0', preview && 'hidden')}>
           <Editor
             ref={editor}
@@ -190,6 +209,12 @@ function SceneEditor({
             <Preview text={doc.text} names={names} bookId={book.id} />
           </div>
         )}
+      </div>
+      {aiOpen && (
+        <aside className={cx(roomy ? 'w-96 shrink-0 border-l border-border' : 'pt-safe pb-safe fixed inset-0 z-40')} aria-label="AI">
+          <AiPanel bookId={book.id} sceneId={sceneId} chapterId={outline?.chapterId} editor={editorAccess} canEdit={canEdit && !preview && !doc.conflict} onClose={() => setAiOpen(false)} />
+        </aside>
+      )}
       </div>
 
       <div className="pb-safe flex items-center justify-between gap-3 border-t border-border px-4 py-1.5 text-xs text-muted">
