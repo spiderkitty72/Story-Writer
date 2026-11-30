@@ -1,0 +1,190 @@
+@import 'tailwindcss';
+
+/*
+ * Themes are sets of CSS variables. Light is the default; dark applies when the device prefers it
+ * (unless the user picked light) or when the user picked dark. New themes later = new variable sets.
+ */
+:root {
+  color-scheme: light;
+  --bg: #f7f4ef;
+  --surface: #ffffff;
+  --surface-2: #f1ede6;
+  --text: #22201c;
+  --muted: #6d675e;
+  --border: #e4ded4;
+  --accent: #9a4a24;
+  --accent-hover: #823c1b;
+  --accent-contrast: #ffffff;
+  --accent-soft: #f6e7dc;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --success: #1f7a4d;
+  --success-soft: #e6f4ec;
+  --ring: rgb(154 74 36 / 0.35);
+  --shadow: 0 1px 2px rgb(34 32 28 / 0.06), 0 4px 16px rgb(34 32 28 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #151412;
+    --surface: #1d1b19;
+    --surface-2: #262420;
+    --text: #ece7df;
+    --muted: #a39c91;
+    --border: #34302b;
+    --accent: #e3a172;
+    --accent-hover: #edb58c;
+    --accent-contrast: #1d1308;
+    --accent-soft: #3a2a1f;
+    --danger: #f2877c;
+    --danger-soft: #3b1f1c;
+    --success: #6fd3a0;
+    --success-soft: #183126;
+    --ring: rgb(227 161 114 / 0.4);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #151412;
+  --surface: #1d1b19;
+  --surface-2: #262420;
+  --text: #ece7df;
+  --muted: #a39c91;
+  --border: #34302b;
+  --accent: #e3a172;
+  --accent-hover: #edb58c;
+  --accent-contrast: #1d1308;
+  --accent-soft: #3a2a1f;
+  --danger: #f2877c;
+  --danger-soft: #3b1f1c;
+  --success: #6fd3a0;
+  --success-soft: #183126;
+  --ring: rgb(227 161 114 / 0.4);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, Cambria, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --shadow-card: var(--shadow);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Rendered Markdown (preview and revision views) */
+.prose-sw {
+  font-family: var(--font-serif);
+  font-size: var(--editor-size, 19px);
+  line-height: 1.75;
+  color: var(--text);
+}
+.prose-sw > * + * {
+  margin-top: 1em;
+}
+.prose-sw h1 {
+  font-size: 1.6em;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-top: 1.5em;
+}
+.prose-sw h2 {
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1.4em;
+}
+.prose-sw h3 {
+  font-size: 1.15em;
+  font-weight: 700;
+  margin-top: 1.3em;
+}
+.prose-sw a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.prose-sw blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 1em;
+  color: var(--muted);
+  font-style: italic;
+}
+.prose-sw ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.prose-sw ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.prose-sw hr {
+  border: 0;
+  text-align: center;
+  height: 1.5em;
+}
+.prose-sw hr::before {
+  content: '* * *';
+  color: var(--muted);
+  letter-spacing: 0.5em;
+}
+.prose-sw code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--surface-2);
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+}
+.prose-sw table {
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.85em;
+}
+.prose-sw th,
+.prose-sw td {
+  border: 1px solid var(--border);
+  padding: 0.3em 0.6em;
+}
+.prose-sw img {
+  max-width: 100%;
+  border-radius: 8px;
+}
