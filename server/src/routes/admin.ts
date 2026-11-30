@@ -8,13 +8,14 @@ import { audit } from '../lib/audit.js';
 import { badRequest, conflict, notFound } from '../lib/http.js';
 import { checkPasswordPolicy, generateTempPassword, hashPassword } from '../lib/password.js';
 import { getSettings, updateSettings } from '../lib/settings.js';
+import { clearHostCache } from '../lib/ai/service.js';
 import { adminUserView, displayNameSchema, emailSchema, isUniqueViolation, usernameSchema } from '../lib/users.js';
 import { authed, requireAdmin } from '../plugins/auth.js';
 
 const idParam = z.object({ id: z.string().uuid() });
 
 export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
-  const { db } = ctx;
+  const { db, config } = ctx;
   const opts = { preHandler: requireAdmin };
 
   const getUser = async (id: string) => {
@@ -170,12 +171,26 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ok: true };
   });
 
-  app.get('/api/admin/settings', opts, async () => ({ settings: await getSettings(db) }));
+  app.get('/api/admin/settings', opts, async () => ({ settings: await getSettings(db), envAiHosts: config.aiAllowedHosts }));
 
   app.patch('/api/admin/settings', opts, async (req) => {
     const admin = authed(req).user;
-    const input = z.object({ require2fa: z.boolean() }).partial().parse(req.body);
+    const input = z
+      .object({
+        require2fa: z.boolean(),
+        aiAllowedHosts: z
+          .array(
+            z
+              .string()
+              .trim()
+              .toLowerCase()
+              .regex(/^(\*\.)?[a-z0-9.-]+(:\d{1,5})?$|^\[[0-9a-f:]+\](:\d{1,5})?$/, 'Use a host name or IP, with an optional :port, like 192.168.1.20:11434.'),
+          )
+          .max(50),
+      })
+      .partial().parse(req.body);
     const next = await updateSettings(db, input);
+    clearHostCache();
     await audit(db, { action: 'admin.settings_updated', actorId: admin.id, ip: req.ip, detail: input });
     return { settings: next };
   });

@@ -110,6 +110,19 @@ const timelineSchema = z.array(
   }),
 ).max(50);
 const notesSchema = z.array(z.object({ ref, title: z.string().min(1).max(200), file: z.string().max(300), tags: z.array(z.string().max(40)).max(30).default([]) })).max(5000);
+const knowledgeSchema = z
+  .array(
+    z.object({
+      kind: z.enum(['book', 'chapter', 'scene']),
+      ref: ref,
+      summary: z.string().max(100_000),
+      facts: z.record(z.string(), z.unknown()).default({}),
+      sourceHash: z.string().max(100),
+      edited: z.boolean().default(false),
+      model: z.string().max(200).default(''),
+    }),
+  )
+  .max(20_000);
 const linksSchema = z.array(z.object({ fromKind: z.string().max(20), fromRef: ref, toKind: z.string().max(20), toRef: ref, label: z.string().max(200).default('') })).max(50_000);
 
 export type BackupPlanning = {
@@ -118,6 +131,8 @@ export type BackupPlanning = {
   timeline: z.infer<typeof timelineSchema>;
   notes: z.infer<typeof notesSchema>;
   links: z.infer<typeof linksSchema>;
+  /** The AI knowledge tree; optional so older backups still import. */
+  knowledge?: z.infer<typeof knowledgeSchema>;
 };
 /** What the exporter hands in: like BackupPlanning, but with note text and image bytes instead of file paths. */
 export type ExportPlanning = {
@@ -126,8 +141,9 @@ export type ExportPlanning = {
   timeline: BackupPlanning['timeline'];
   notes: { ref: string; title: string; contentMd: string; tags: string[] }[];
   links: BackupPlanning['links'];
+  knowledge?: BackupPlanning['knowledge'];
 };
-const PLANNING_FILES = { codex: 'planning/codex.json', plans: 'planning/plans.json', timeline: 'planning/timeline.json', notes: 'planning/notes.json', links: 'planning/links.json' } as const;
+const PLANNING_FILES = { codex: 'planning/codex.json', plans: 'planning/plans.json', timeline: 'planning/timeline.json', notes: 'planning/notes.json', links: 'planning/links.json', knowledge: 'planning/knowledge.json' } as const;
 const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
 const manifestSchema = z.object({
@@ -182,6 +198,7 @@ export type BackupManifest = z.infer<typeof manifestSchema>;
  *   planning/timeline.json             plotlines and timeline cards
  *   planning/notes.json, notes/*.md    research notes (text as Markdown)
  *   planning/links.json                links between any of the above, by ref
+ *   planning/knowledge.json            AI summaries and facts (the knowledge tree), by ref
  *   assets/<ref>.<ext>                 codex pictures
  * Refs are the original ids, used only to reconnect things on restore.
  */
@@ -238,6 +255,7 @@ export function bookToBackup(book: ExportBook, chs: ExportChapter[], planning?: 
     files[PLANNING_FILES.timeline] = json(planning.timeline);
     files[PLANNING_FILES.notes] = json(noteList);
     files[PLANNING_FILES.links] = json(planning.links);
+    if (planning.knowledge?.length) files[PLANNING_FILES.knowledge] = json(planning.knowledge);
   }
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
   files['README.txt'] = strToU8(
@@ -312,6 +330,7 @@ export function readBackup(data: Uint8Array): {
         timeline: readJson(PLANNING_FILES.timeline, timelineSchema),
         notes: readJson(PLANNING_FILES.notes, notesSchema),
         links: readJson(PLANNING_FILES.links, linksSchema),
+        knowledge: files[PLANNING_FILES.knowledge] ? readJson(PLANNING_FILES.knowledge, knowledgeSchema) : undefined,
       }
     : null;
   return { manifest: parsed.data, text, bytes: (path) => files[path], planning };

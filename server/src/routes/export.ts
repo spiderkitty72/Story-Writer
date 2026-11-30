@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
-import { assets, beats, books, chapters, entities, entityTypes, links, notes, plans, plotlines, sceneRevisions, scenes, timelineEvents } from '../db/schema.js';
+import { assets, beats, books, chapters, entities, entityTypes, knowledgeNodes, links, notes, plans, plotlines, sceneRevisions, scenes, timelineEvents } from '../db/schema.js';
 import { ensureEntityTypes } from '../lib/planning.js';
 import { checkImage } from './codex.js';
 import { requireBook } from '../lib/access.js';
@@ -53,7 +53,9 @@ export async function exportRoutes(app: FastifyInstance, ctx: AppContext) {
     const evs = await db.select().from(timelineEvents).where(eq(timelineEvents.bookId, bookId)).orderBy(asc(timelineEvents.position));
     const ns = await db.select().from(notes).where(eq(notes.bookId, bookId)).orderBy(asc(notes.createdAt));
     const ls = await db.select().from(links).where(eq(links.bookId, bookId));
+    const kn = await db.select().from(knowledgeNodes).where(eq(knowledgeNodes.bookId, bookId));
     return {
+      knowledge: kn.map((k) => ({ kind: k.kind, ref: k.kind === 'book' ? 'book' : k.refId, summary: k.summary, facts: k.facts as Record<string, unknown>, sourceHash: k.sourceHash, edited: k.edited, model: k.model })),
       codex: {
         entityTypes: types.map((t) => ({ ref: t.id, key: t.key, name: t.name, icon: t.icon, fields: t.fields as never })),
         entities: ents.map((e) => {
@@ -229,6 +231,14 @@ export async function exportRoutes(app: FastifyInstance, ctx: AppContext) {
           if (!from || !to || l.fromKind === 'type' || l.toKind === 'type' || seen.has(`${from}:${to}`)) continue;
           seen.add(`${from}:${to}`);
           await tx.insert(links).values({ bookId, fromKind: l.fromKind, fromId: from, toKind: l.toKind, toId: to, label: l.label });
+        }
+        for (const k of planning.knowledge ?? []) {
+          const refId = k.kind === 'book' ? bookId : ids[k.kind]?.get(k.ref);
+          if (!refId) continue;
+          await tx
+            .insert(knowledgeNodes)
+            .values({ bookId, kind: k.kind, refId, summary: k.summary, facts: k.facts, sourceHash: k.sourceHash, edited: k.edited, model: k.model })
+            .onConflictDoNothing();
         }
         for (const p of povs) {
           const e = ids.entity!.get(p.ref);
