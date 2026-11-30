@@ -15,6 +15,13 @@
       "when": 1796010583417,
       "tag": "0001_books",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796014346736,
+      "tag": "0002_planning",
+      "breakpoints": true
     }
   ]
 }

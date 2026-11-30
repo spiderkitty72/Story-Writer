@@ -19,6 +19,8 @@ import { bookRoutes } from './routes/books.js';
 import { sceneRoutes } from './routes/scenes.js';
 import { searchRoutes } from './routes/search.js';
 import { exportRoutes } from './routes/export.js';
+import { codexRoutes } from './routes/codex.js';
+import { planRoutes } from './routes/plans.js';
 
 export type AppContext = {
   config: Config;
@@ -103,6 +105,8 @@ export async function buildApp(config: Config, db: Db, state: AppContext['state'
   await sceneRoutes(app, ctx);
   await searchRoutes(app, ctx);
   await exportRoutes(app, ctx);
+  await codexRoutes(app, ctx);
+  await planRoutes(app, ctx);
 
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'Not found.', code: 'not_found' }));
 

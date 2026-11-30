@@ -6,6 +6,7 @@ import { bookMembers, books, chapters, scenes, users } from '../db/schema.js';
 import { requireBook, requireChapter, touchBook } from '../lib/access.js';
 import { badRequest, conflict, notFound } from '../lib/http.js';
 import { authed, requireAuth } from '../plugins/auth.js';
+import { deleteLinksFor, ensureEntityTypes } from '../lib/planning.js';
 
 const id = z.string().uuid();
 const bookParams = z.object({ id });
@@ -58,6 +59,7 @@ export async function bookRoutes(app: FastifyInstance, ctx: AppContext) {
       // Every new book starts with one chapter and one scene so you can start typing straight away.
       const [c] = await tx.insert(chapters).values({ bookId: b!.id, title: 'Chapter 1', position: 0 }).returning();
       await tx.insert(scenes).values({ bookId: b!.id, chapterId: c!.id, title: 'Scene 1', position: 0, updatedBy: user.id });
+      await ensureEntityTypes(tx, b!.id);
       return b!;
     });
     return { book: { ...bookView(book), role: 'owner' } };
@@ -191,6 +193,8 @@ export async function bookRoutes(app: FastifyInstance, ctx: AppContext) {
     const { chapter } = await requireChapter(db, req, bookParams.parse(req.params).id, 'editor');
     const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(chapters).where(eq(chapters.bookId, chapter.bookId));
     if (n <= 1) throw badRequest('A book needs at least one chapter.', 'last_chapter');
+    const sceneIds = (await db.select({ id: scenes.id }).from(scenes).where(eq(scenes.chapterId, chapter.id))).map((s) => s.id);
+    await deleteLinksFor(db, [chapter.id, ...sceneIds]);
     await db.delete(chapters).where(eq(chapters.id, chapter.id));
     await touchBook(db, chapter.bookId);
     return { ok: true };
@@ -246,6 +250,8 @@ export async function outline(ctx: AppContext, bookId: string) {
       status: scenes.status,
       wordCount: scenes.wordCount,
       version: scenes.version,
+      povEntityId: scenes.povEntityId,
+      fields: scenes.fields,
       position: scenes.position,
       updatedAt: scenes.updatedAt,
     })

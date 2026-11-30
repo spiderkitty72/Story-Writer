@@ -2,7 +2,7 @@
 
 A self-hosted, multi-user web app for planning, writing and exporting books. It runs in Docker behind your own reverse proxy and handles its own accounts and security. It works on phones and installs as an app (PWA).
 
-**Status:** writing core release. Accounts, security, the installable app, books, the editor, export, backup and sharing are done. Planning tools come next, then AI. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
+**Status:** planning release. Accounts, security, the installable app, writing, export, backup, sharing and planning tools are done. AI comes next. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
 
 ## Writing
 
@@ -14,6 +14,20 @@ A self-hosted, multi-user web app for planning, writing and exporting books. It 
 - **Export to Markdown** as one file or one file per chapter (zipped), with optional title page, contents, scene headings and synopses.
 - **Backup and restore.** Download a .zip of the whole book (scenes as .md, everything else as JSON) and import it on any Story Writer server.
 - **Sharing.** The owner can add other users as editors or viewers. Books are private otherwise, including from admins.
+
+## Planning
+
+Open **Plan** in any book.
+
+- **Codex.** Sheets for characters, locations, items, factions, cultures, magic or tech systems and lore, each with a picture, aliases, a summary and fields you can change, plus your own entry types. Characters include an interview questionnaire. Link entries to each other ("sister of", "lives in").
+- **Writing and planning are linked both ways.** Type `[[` while writing to link a codex entry (it autocompletes). Hover a link for a summary card. Right-click any entry's name, linked or not, to open its sheet, show it beside the text, or turn it into a link; on a phone, tap a link. Select a name and press the add-to-codex button to create an entry from it. Each sheet lists every scene it appears in, and clicking one opens the scene at that spot. Links are removed from Markdown exports.
+- **Structure.** Ten planning methods: Save the Cat, Three-Act Structure, Hero's Journey, Seven-Point, Story Circle, Fichtean Curve, Kishōtenketsu, Freytag's Pyramid, the Snowflake Method, and Scene and Sequel, plus custom beat lists. Use several at once and view two side by side. Link beats to the scenes that deliver them; a bar shows where each beat should land against where its scenes really fall.
+- **Scene details while writing.** The side panel shows the point-of-view character, who is in the scene, the beats it delivers, attached notes and Scene and Sequel fields, each a click away from its planning page.
+- **Timeline.** A grid of plotlines by chapters with cards you drag between cells, and a list sorted by story date.
+- **Corkboard.** Every scene as an index card; drag to reorder or move between chapters.
+- **Notes** for research, with tags, `[[links]]` and attachments to scenes.
+- **Find** can also search the codex, notes, beats and timeline.
+- Backups include all of this, pictures too.
 
 ## Accounts and security
 

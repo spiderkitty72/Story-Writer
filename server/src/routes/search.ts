@@ -3,10 +3,10 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
-import { chapters, sceneRevisions, scenes } from '../db/schema.js';
+import { beats, chapters, entities, entityTypes, notes, plans, sceneRevisions, scenes, timelineEvents } from '../db/schema.js';
 import { requireBook, touchBook } from '../lib/access.js';
 import { badRequest } from '../lib/http.js';
-import { buildPattern, findMatches, replaceAll } from '../lib/search.js';
+import { buildPattern, findMatches, replaceAll, type Match } from '../lib/search.js';
 import { countWords } from '../lib/words.js';
 import { requireAuth } from '../plugins/auth.js';
 
@@ -18,6 +18,8 @@ const searchBody = z.object({
   regex: z.boolean().default(false),
   /** Limit to these chapters; omit for the whole book. */
   chapterIds: z.array(id).max(1000).optional(),
+  /** Also look through the codex, notes, beats and timeline cards (find only, never replaced). */
+  includePlanning: z.boolean().default(false),
 });
 const MAX_MATCHES = 2000;
 
@@ -48,7 +50,38 @@ export async function searchRoutes(app: FastifyInstance, ctx: AppContext) {
       results.push({ sceneId: scene.id, sceneTitle: scene.title, chapterId: scene.chapterId, chapterTitle, version: scene.version, matches });
       if (total >= MAX_MATCHES) break;
     }
-    return { total, truncated: total >= MAX_MATCHES, results };
+    const planning: { kind: string; id: string; title: string; sub: string; field: string; matches: Match[] }[] = [];
+    if (input.includePlanning) {
+      const look = (kind: string, rowId: string, title: string, sub: string, fields: [string, string][]) => {
+        for (const [field, text] of fields) {
+          if (total >= MAX_MATCHES || !text) continue;
+          const m = findMatches(text, re, Math.min(20, MAX_MATCHES - total));
+          if (!m.length) continue;
+          total += m.length;
+          planning.push({ kind, id: rowId, title, sub, field, matches: m });
+        }
+      };
+      const types = new Map((await db.select().from(entityTypes).where(eq(entityTypes.bookId, book.id))).map((t) => [t.id, t]));
+      for (const e of await db.select().from(entities).where(eq(entities.bookId, book.id)).orderBy(asc(entities.name))) {
+        const t = types.get(e.typeId);
+        const labels = new Map(((t?.fields ?? []) as { key: string; label: string }[]).map((f) => [f.key, f.label]));
+        look('entity', e.id, e.name, t?.name ?? 'Codex', [
+          ['Name', [e.name, ...e.aliases].join(', ')],
+          ['Summary', e.summary],
+          ...Object.entries(e.fields as Record<string, string>).map(([k, v]) => [labels.get(k) ?? k, v] as [string, string]),
+        ]);
+      }
+      for (const n of await db.select().from(notes).where(eq(notes.bookId, book.id))) look('note', n.id, n.title, 'Note', [['Title', n.title], ['Text', n.contentMd]]);
+      for (const b of await db
+        .select({ id: beats.id, title: beats.title, notesMd: beats.notesMd, plan: plans.title })
+        .from(beats)
+        .innerJoin(plans, eq(plans.id, beats.planId))
+        .where(eq(beats.bookId, book.id)))
+        look('beat', b.id, b.title, b.plan, [['Beat', b.title], ['Notes', b.notesMd]]);
+      for (const ev of await db.select().from(timelineEvents).where(eq(timelineEvents.bookId, book.id)))
+        look('event', ev.id, ev.title, 'Timeline', [['Card', ev.title], ['Notes', ev.notesMd]]);
+    }
+    return { total, truncated: total >= MAX_MATCHES, results, planning };
   });
 
   /** Replace in prose across the book. Every changed scene is snapshotted under one batch id for undo. */

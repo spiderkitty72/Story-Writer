@@ -2,7 +2,8 @@ import { and, count, desc, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
-import { sceneRevisions, scenes, users, type Scene } from '../db/schema.js';
+import { entities, sceneRevisions, scenes, users, type Scene } from '../db/schema.js';
+import { deleteLinksFor } from '../lib/planning.js';
 import { requireChapter, requireRevision, requireScene, touchBook } from '../lib/access.js';
 import { badRequest, HttpError } from '../lib/http.js';
 import { countWords } from '../lib/words.js';
@@ -26,6 +27,8 @@ export function sceneView(s: Scene, updatedByName?: string | null) {
     status: s.status,
     wordCount: s.wordCount,
     version: s.version,
+    povEntityId: s.povEntityId,
+    fields: s.fields as Record<string, Record<string, string>>,
     updatedAt: s.updatedAt.toISOString(),
     updatedByName: updatedByName ?? null,
   };
@@ -80,12 +83,20 @@ export async function sceneRoutes(app: FastifyInstance, ctx: AppContext) {
         title: z.string().trim().min(1).max(200),
         synopsis: z.string().max(5000),
         status: statusSchema,
+        povEntityId: id.nullable(),
+        /** Per-method scene fields, e.g. { "scene-sequel": { goal, conflict, ... } }; merged per method. */
+        fields: z.record(z.string().max(60), z.record(z.string().max(60), z.string().max(20_000))),
         contentMd: z.string().max(MAX_SCENE_CHARS),
         baseVersion: z.number().int().positive(),
         force: z.boolean(),
       })
       .partial()
       .parse(req.body);
+    if (input.povEntityId) {
+      const [e] = await db.select({ id: entities.id }).from(entities).where(and(eq(entities.id, input.povEntityId), eq(entities.bookId, scene.bookId)));
+      if (!e) throw badRequest('That point-of-view character is not in this book.', 'bad_pov');
+    }
+    if (input.fields) input.fields = { ...(scene.fields as Record<string, Record<string, string>>), ...input.fields };
 
     if (input.contentMd === undefined) {
       const { contentMd: _c, baseVersion: _b, force: _f, ...meta } = input;
@@ -151,6 +162,7 @@ export async function sceneRoutes(app: FastifyInstance, ctx: AppContext) {
     const { scene } = await requireScene(db, req, params.parse(req.params).id, 'editor');
     const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(scenes).where(eq(scenes.chapterId, scene.chapterId));
     if (n <= 1) throw badRequest('A chapter needs at least one scene. Delete the chapter instead.', 'last_scene');
+    await deleteLinksFor(db, [scene.id]);
     await db.delete(scenes).where(eq(scenes.id, scene.id));
     await touchBook(db, scene.bookId);
     return { ok: true };
