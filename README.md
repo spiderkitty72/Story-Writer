@@ -2,9 +2,20 @@
 
 A self-hosted, multi-user web app for planning, writing and exporting books. It runs in Docker behind your own reverse proxy and handles its own accounts and security. It works on phones and installs as an app (PWA).
 
-**Status:** foundation release. Accounts, security, admin tools, themes and the installable app shell are done. Books and the editor come next, then planning tools, then AI. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
+**Status:** writing core release. Accounts, security, the installable app, books, the editor, export, backup and sharing are done. Planning tools come next, then AI. See the [spec](https://claude.ai/artifact/3Mw7FsEuCd3JApkZ7uFvdu) for the full plan.
 
-## What's in this release
+## Writing
+
+- **Books, chapters and scenes.** Each chapter holds one or more scenes; move them up and down or between chapters from the binder, and mark each as idea, draft, revised or final.
+- **Markdown editor.** Formatting shows as you type, with a toolbar for bold, italic, headings, quotes, lists, links and scene breaks, plus preview, focus mode, find in scene (Ctrl+F) and word counts per scene, chapter and book.
+- **Autosave that survives going offline.** Every keystroke is kept on your device until the server has it. If you write offline, it syncs when you reconnect. If the same scene was changed on another device, you choose which version to keep and the other goes into History.
+- **History.** Snapshots about every 10 minutes while you write and before big changes; preview and restore any of them.
+- **Book-wide find and replace** with match case, whole words and regular expressions, a preview of every match, and one-click undo.
+- **Export to Markdown** as one file or one file per chapter (zipped), with optional title page, contents, scene headings and synopses.
+- **Backup and restore.** Download a .zip of the whole book (scenes as .md, everything else as JSON) and import it on any Story Writer server.
+- **Sharing.** The owner can add other users as editors or viewers. Books are private otherwise, including from admins.
+
+## Accounts and security
 
 - **Admin-created accounts.** There is no public sign-up. The first account is made at setup and becomes the admin; the admin creates everyone else with a temporary password that must be changed at first sign-in.
 - **Security for the open internet.** Argon2id password hashing, server-side sessions in secure HttpOnly cookies, CSRF protection, per-IP rate limits and per-account lockout on sign-in, strict security headers (CSP, HSTS, frame blocking), and an audit log.
@@ -60,7 +71,7 @@ Your data lives in the `db-data` Docker volume. Back it up with:
 docker compose exec db pg_dump -U storywriter storywriter > story-writer-$(date +%F).sql
 ```
 
-Full-book zip backups from inside the app arrive with the editor.
+Each book can also be downloaded as a zip backup from its Book page and restored from the Library.
 
 ### Locked out?
 

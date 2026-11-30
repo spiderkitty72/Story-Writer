@@ -85,3 +85,106 @@ export const auditLog = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
+
+// ---------------------------------------------------------------- Books (phase 2)
+
+export const books = pgTable(
+  'books',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    subtitle: text('subtitle'),
+    authorName: text('author_name'),
+    description: text('description'),
+    /** Free-form settings: word goals, enabled planning methods, export defaults. */
+    settings: jsonb('settings').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('books_owner_idx').on(t.ownerId)],
+);
+
+export const bookMembers = pgTable(
+  'book_members',
+  {
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['editor', 'viewer'] }).notNull(),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('book_members_pk').on(t.bookId, t.userId), index('book_members_user_idx').on(t.userId)],
+);
+
+export const chapters = pgTable(
+  'chapters',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    position: integer('position').notNull(),
+    status: text('status').notNull().default('draft'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('chapters_book_idx').on(t.bookId, t.position)],
+);
+
+export const scenes = pgTable(
+  'scenes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => books.id, { onDelete: 'cascade' }),
+    chapterId: uuid('chapter_id')
+      .notNull()
+      .references(() => chapters.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    position: integer('position').notNull(),
+    contentMd: text('content_md').notNull().default(''),
+    synopsis: text('synopsis').notNull().default(''),
+    status: text('status').notNull().default('draft'),
+    wordCount: integer('word_count').notNull().default(0),
+    /** Bumped on every content save; clients send it back to detect edits made elsewhere. */
+    version: integer('version').notNull().default(1),
+    fields: jsonb('fields').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('scenes_chapter_idx').on(t.chapterId, t.position), index('scenes_book_idx').on(t.bookId)],
+);
+
+export const sceneRevisions = pgTable(
+  'scene_revisions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sceneId: uuid('scene_id')
+      .notNull()
+      .references(() => scenes.id, { onDelete: 'cascade' }),
+    contentMd: text('content_md').notNull(),
+    wordCount: integer('word_count').notNull(),
+    /** Why it was saved: auto, manual, before_restore, before_replace, conflict, import. */
+    reason: text('reason').notNull().default('auto'),
+    /** Groups the snapshots taken by one book-wide replace so it can be undone. */
+    batchId: uuid('batch_id'),
+    /** The scene's version when this snapshot was taken (used to undo a replace safely). */
+    sceneVersion: integer('scene_version'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('scene_revisions_scene_idx').on(t.sceneId, t.createdAt), index('scene_revisions_batch_idx').on(t.batchId)],
+);
+
+export type Book = typeof books.$inferSelect;
+export type Chapter = typeof chapters.$inferSelect;
+export type Scene = typeof scenes.$inferSelect;

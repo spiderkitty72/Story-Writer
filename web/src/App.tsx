@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth';
+import { BookRoot } from './book/BookRoot';
 import { Shell } from './components/Shell';
 import { Spinner } from './components/ui';
 import { AdminPage } from './pages/Admin';
@@ -21,6 +22,7 @@ export function App() {
   if (me.pending) return <PendingPage />;
   return (
     <Routes>
+      <Route path="books/:bookId/*" element={<BookRoot />} />
       <Route element={<Shell />}>
         <Route index element={<LibraryPage />} />
         <Route path="settings" element={<SettingsPage />} />
